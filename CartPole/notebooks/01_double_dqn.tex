@@ -1,0 +1,760 @@
+% notebooks/01_double_dqn.tex
+\documentclass[11pt,a4paper]{article}
+
+\input{preamble.tex}
+\title{Double DQN}
+\author{Sami Osborn}
+\date{}
+
+\begin{document}
+\maketitle
+
+% ===
+\section{Purpose}
+% ===
+
+The main aim is to explain:
+\begin{enumerate}[label=\arabic*.]
+    \item The Bellman equations behind Q-learning. 
+    \item Why the classical DQN target has an overestimation tendency?  
+    \item How Double DQN modifies the target?
+    \item How target networks, replay, and epsilon-greedy exploration fit together?
+\end{enumerate}
+
+% ===
+\section{Markov decision process and Q-functions}
+% ===
+
+We begin with a discounted Markov decision process
+\[
+(\mathcal{S}, \mathcal{A}, P, r, \gamma),
+\]
+where:
+\begin{itemize}
+    \item \(\mathcal{S}\) is the state space,
+    \item \(\mathcal{A}\) is the action space,
+    \item \(P(\cdot \mid s,a)\) is the transition kernel,
+    \item \(r(s,a)\) is the one-step reward, and
+    \item \(\gamma \in [0,1)\) is the discount factor.
+\end{itemize}
+
+In this situation, the action set is discrete:
+\[
+\mathcal{A} = \{-1,+1\},
+\]
+with \(-1\) interpreted as pushing left and \(+1\) as pushing right.
+
+\begin{definition}[Policy]
+A policy is a map \(\pi(a \mid s)\) assigning probabilities to actions given state.
+\end{definition}
+
+\begin{definition}[State-value and action-value functions]
+For a policy \(\pi\), define
+\[
+V^\pi(s)
+=
+\E^\pi\!\left[
+\sum_{k=0}^{\infty} \gamma^k r_{t+k}
+\;\middle|\;
+s_t = s
+\right]
+\]
+and
+\[
+Q^\pi(s,a)
+=
+\E^\pi\!\left[
+\sum_{k=0}^{\infty} \gamma^k r_{t+k}
+\;\middle|\;
+s_t = s,\; a_t = a
+\right].
+\]
+\end{definition}
+
+The optimal action-value function is
+\[
+Q^\ast(s,a) = \sup_\pi Q^\pi(s,a).
+\]
+
+A greedy policy with respect to a Q-function is
+\[
+\pi_Q(s) \in \argmax_{a \in \mathcal{A}} Q(s,a).
+\]
+
+% ===
+\section{Bellman equations}
+% ===
+
+The Bellman optimality equation for \(Q^\ast\) is
+\[
+Q^\ast(s,a)
+=
+r(s,a)
++
+\gamma \E_{s' \sim P(\cdot\mid s,a)}
+\left[
+\max_{a' \in \mathcal{A}} Q^\ast(s',a')
+\right].
+\]
+
+This motivates the Bellman optimality operator \(T\), defined by
+\[
+(TQ)(s,a)
+=
+r(s,a)
++
+\gamma \E_{s' \sim P(\cdot\mid s,a)}
+\left[
+\max_{a' \in \mathcal{A}} Q(s',a')
+\right].
+\]
+
+% ---
+\subsection*{Contraction theorem}
+% ---
+
+\begin{theorem}
+The Bellman optimality operator \(T\) is a contraction on the space of bounded functions \(Q : \mathcal{S}\times\mathcal{A} \to \R\), equipped with the sup norm
+\[
+\|Q\|_\infty = \sup_{s,a} |Q(s,a)|.
+\]
+More precisely,
+\[
+\|TQ_1 - TQ_2\|_\infty
+\le
+\gamma \|Q_1 - Q_2\|_\infty.
+\]
+\end{theorem}
+
+\begin{proof}
+Let \(Q_1,Q_2\) be bounded. For any \((s,a)\),
+\begin{align*}
+(TQ_1)(s,a) - (TQ_2)(s,a)
+&=
+\gamma
+\E_{s'}
+\left[
+\max_{a'} Q_1(s',a') - \max_{a'} Q_2(s',a')
+\right].
+\end{align*}
+Taking absolute values and using \(|\E[X]| \le \E[|X|]\),
+\begin{align*}
+\left|(TQ_1)(s,a) - (TQ_2)(s,a)\right|
+&\le
+\gamma
+\E_{s'}
+\left[
+\left|
+\max_{a'} Q_1(s',a') - \max_{a'} Q_2(s',a')
+\right|
+\right].
+\end{align*}
+Now use the elementary inequality
+\[
+\left|
+\max_i u_i - \max_i v_i
+\right|
+\le
+\max_i |u_i - v_i|.
+\]
+Hence
+\begin{align*}
+\left|(TQ_1)(s,a) - (TQ_2)(s,a)\right|
+&\le
+\gamma
+\E_{s'}
+\left[
+\max_{a'} |Q_1(s',a') - Q_2(s',a')|
+\right] \\
+&\le
+\gamma \|Q_1 - Q_2\|_\infty.
+\end{align*}
+Taking the supremum over \((s,a)\) yields
+\[
+\|TQ_1 - TQ_2\|_\infty
+\le
+\gamma \|Q_1 - Q_2\|_\infty.
+\]
+\end{proof}
+
+\begin{corollary}
+There exists a unique fixed point \(Q^\ast\) such that
+\[
+TQ^\ast = Q^\ast.
+\]
+This fixed point is the optimal action-value function.
+\end{corollary}
+
+% ===
+\section{Classical Q-learning and DQN}
+% ===
+
+If the state-action space is small, one may update a table by
+\[
+Q_{t+1}(s_t,a_t)
+=
+Q_t(s_t,a_t)
++
+\alpha_t
+\left[
+r_t + \gamma \max_{a'} Q_t(s_{t+1},a') - Q_t(s_t,a_t)
+\right].
+\]
+
+Deep Q-learning replaces the table by a neural network \(Q_\theta(s,a)\), or in discrete-action form a network
+\[
+Q_\theta(s)
+=
+\begin{bmatrix}
+Q_\theta(s,a_1) & \cdots & Q_\theta(s,a_m)
+\end{bmatrix}.
+\]
+
+For a sampled transition \((s,a,r,s',d)\), where \(d \in \{0,1\}\) is the terminal indicator, the classical DQN target is
+\[
+Y^{\dqn}
+=
+r + \gamma (1-d)\max_{a'} Q_{\theta^-}(s',a').
+\]
+Here \(\theta^-\) denotes the target-network parameters.
+
+The corresponding regression objective is
+\[
+\mathcal{L}(\theta)
+=
+\E\!\left[
+\ell\!\left(
+Q_\theta(s,a),\, Y^{\dqn}
+\right)
+\right],
+\]
+where \(\ell\) is typically squared loss or Huber loss.
+
+% ===
+\section{Why the max operator induces overestimation}
+% ===
+
+The important difficulty is that maximisation and noisy estimation do not commute well.
+
+\begin{proposition}
+Let \(X_1,\dots,X_m\) be integrable random variables. Then
+\[
+\E\!\left[\max_{1\le i\le m} X_i\right]
+\ge
+\max_{1\le i\le m} \E[X_i].
+\]
+\end{proposition}
+
+\begin{proof}
+For each \(i\),
+\[
+\max_j X_j \ge X_i.
+\]
+Taking expectations gives
+\[
+\E\!\left[\max_j X_j\right] \ge \E[X_i].
+\]
+Since this holds for every \(i\),
+\[
+\E\!\left[\max_j X_j\right] \ge \max_i \E[X_i].
+\]
+\end{proof}
+
+Now suppose the estimated next-state Q-values are
+\[
+\widehat{Q}(s',a) = Q^\ast(s',a) + \varepsilon_a,
+\qquad
+\E[\varepsilon_a] = 0.
+\]
+Even if each estimator is unbiased for each action separately, we still have
+\[
+\E\!\left[\max_a \widehat{Q}(s',a)\right]
+\ge
+\max_a Q^\ast(s',a).
+\]
+Thus the \(\max\) applied to noisy estimates introduces an upward tendency.
+
+\begin{remark}
+This does not mean every individual target is too large. It means the maximisation step has a built-in optimistic bias on average when the same noisy estimator is used both to choose and to evaluate the action.
+\end{remark}
+
+% ===
+\section{Double DQN}
+% ===
+
+Double DQN separates:
+\begin{enumerate}[label=\arabic*.]
+    \item action selection, and
+    \item action evaluation.
+\end{enumerate}
+
+Instead of using the target network for both, it uses the online network to choose the action and the target network to evaluate that chosen action. The Double DQN target is
+\[
+Y^{\ddqn}
+=
+r
++
+\gamma (1-d)\,
+Q_{\theta^-}\!\left(
+s',
+\argmax_{a'} Q_\theta(s',a')
+\right).
+\]
+
+% ---
+\subsection*{Interpretation}
+% ---
+
+The online network answers:
+\[
+a^\ast_{\text{online}}(s') \in \argmax_{a'} Q_\theta(s',a').
+\]
+The target network then answers:
+\[
+Q_{\theta^-}(s', a^\ast_{\text{online}}(s')).
+\]
+
+So the noisy maximisation is no longer performed on the same set of values used for evaluation.
+
+\begin{proposition}
+If \(a_\theta(s')\) denotes the greedy action selected by the online network, then the Double DQN target can be written as
+\[
+Y^{\ddqn}
+=
+r + \gamma (1-d)\, Q_{\theta^-}(s', a_\theta(s')).
+\]
+This is a Bellman-style target with decoupled selector and evaluator.
+\end{proposition}
+
+\begin{proof}
+By definition,
+\[
+a_\theta(s') \in \argmax_{a'} Q_\theta(s',a').
+\]
+Substituting this into the Double DQN formula gives the stated expression directly.
+\end{proof}
+
+\begin{remark}
+Double DQN reduces the specific overestimation mechanism caused by taking a maximum over a single noisy estimator. It does not eliminate all approximation error, optimisation error, or sampling error.
+\end{remark}
+
+% ===
+\section{Loss function and gradient step}
+% ===
+
+We use the Smooth L1 loss, that is, the Huber-type loss
+\[
+\mathcal{L}(\theta)
+=
+\E\!\left[
+\rho\!\left(
+Q_\theta(o,a) - Y^{\ddqn}
+\right)
+\right],
+\]
+where \(o\) denotes the network input and \(\rho\) is the Huber penalty.
+
+For a minibatch \(\{(o_i,a_i,r_i,o_i',d_i)\}_{i=1}^B\), the empirical objective is
+\[
+\widehat{\mathcal{L}}(\theta)
+=
+\frac{1}{B}
+\sum_{i=1}^B
+\rho\!\left(
+Q_\theta(o_i,a_i) - y_i
+\right),
+\]
+with
+\[
+y_i
+=
+r_i
++
+\gamma (1-d_i)\,
+Q_{\theta^-}\!\left(
+o_i',
+\argmax_{a'} Q_\theta(o_i',a')
+\right).
+\]
+
+We also clip the temporal-difference target:
+\[
+y_i \leftarrow \operatorname{clip}(y_i,\; y_{\min},\; y_{\max}).
+\]
+
+After backpropagation, the gradient norm is clipped.
+
+\begin{remark}
+Target clipping and gradient clipping are stabilisation devices. They are not part of the Bellman theory itself, but they are often useful in practice.
+\end{remark}
+
+% ===
+\section{Target networks}
+% ===
+
+We keep two networks:
+\begin{enumerate}[label=\arabic*.]
+    \item an online network with parameters \(\theta\), and
+    \item a target network with parameters \(\theta^-\).
+\end{enumerate}
+
+Initially, the target network is copied from the online network:
+\[
+\theta^-_0 = \theta_0.
+\]
+
+Two update styles are common.
+
+% ---
+\subsection{Hard updates}
+% ---
+
+A hard update every \(N\) optimiser steps is
+\[
+\theta^- \leftarrow \theta.
+\]
+
+This is piecewise constant in time. Between hard updates, the target network does not move.
+
+% ---
+\subsection{Soft updates}
+% ---
+
+A soft update, also called Polyak averaging, is
+\[
+\theta^- \leftarrow \tau \theta + (1-\tau)\theta^-,
+\qquad
+0 < \tau \ll 1.
+\]
+
+\begin{proposition}
+After one soft update step,
+\[
+\theta^-_{\text{new}} - \theta
+=
+(1-\tau)(\theta^-_{\text{old}} - \theta).
+\]
+So the target network moves a fraction \(\tau\) towards the online network.
+\end{proposition}
+
+\begin{proof}
+Starting from
+\[
+\theta^-_{\text{new}} = \tau \theta + (1-\tau)\theta^-_{\text{old}},
+\]
+subtract \(\theta\) from both sides:
+\begin{align*}
+\theta^-_{\text{new}} - \theta
+&=
+\tau \theta + (1-\tau)\theta^-_{\text{old}} - \theta \\
+&=
+(1-\tau)\theta^-_{\text{old}} - (1-\tau)\theta \\
+&=
+(1-\tau)(\theta^-_{\text{old}} - \theta).
+\end{align*}
+\end{proof}
+
+\begin{remark}
+We currently use both mechanisms, but you may use hard copying rather than Polyak averaging.
+\end{remark}
+
+% ===
+\section{Experience replay}
+% ===
+
+Instead of training on consecutive transitions, DQN stores transitions in a replay buffer and samples minibatches from it.
+
+Let the buffer at time \(t\) be
+\[
+\mathcal{B}_t = \{z_1,\dots,z_M\},
+\qquad
+z_i = (o_i,a_i,r_i,o_i',d_i).
+\]
+Then the training step uses a sampled minibatch
+\[
+\{z_{i_1},\dots,z_{i_B}\} \subset \mathcal{B}_t.
+\]
+
+The theoretical purpose is to reduce temporal correlation and improve reuse of data.
+
+\begin{remark}
+We also include an action-balancing heuristic. This is a practical sampling modification rather than a standard part of the classical DQN theorem.
+\end{remark}
+
+% ===
+\section{Epsilon-greedy exploration}
+% ===
+
+The policy used for data collection is epsilon-greedy:
+\[
+a_t
+=
+\begin{cases}
+\text{random action}, & \text{with probability } \epsilon_t, \\
+\argmax_{a} Q_\theta(o_t,a), & \text{with probability } 1-\epsilon_t.
+\end{cases}
+\]
+
+A common decay rule is
+\[
+\epsilon_{t+1} = \epsilon_t \eta,
+\]
+until a minimum value is reached.
+
+% ===
+\section{CartPole model}
+% ===
+
+The environment state is
+\[
+s_t =
+\begin{bmatrix}
+x_t \\
+\theta_t \\
+\dot{x}_t \\
+\dot{\theta}_t
+\end{bmatrix}
+\in \R^4.
+\]
+
+Here:
+\begin{itemize}
+    \item \(x_t\) is cart position,
+    \item \(\theta_t\) is pole angle,
+    \item \(\dot{x}_t\) is cart velocity,
+    \item \(\dot{\theta}_t\) is angular velocity.
+\end{itemize}
+
+The action is a signed horizontal force
+\[
+F_t = a_t F_{\max},
+\qquad
+a_t \in \{-1,+1\}.
+\]
+
+With
+\[
+\mc = \text{cart mass}, \qquad
+\mpole = \text{pole mass}, \qquad
+l = \text{half pole length},
+\]
+the implemented continuous-time accelerations are
+\[
+\operatorname{temp}
+=
+\frac{F_t + \mpole l \dot{\theta}_t^2 \sin\theta_t}{\mc + \mpole},
+\]
+\[
+\ddot{\theta}_t
+=
+\frac{
+g \sin\theta_t - \cos\theta_t\, \operatorname{temp}
+}{
+l\left(
+\frac{4}{3} - \frac{\mpole \cos^2\theta_t}{\mc + \mpole}
+\right)
+},
+\]
+and
+\[
+\ddot{x}_t
+=
+\operatorname{temp}
+-
+\frac{\mpole l \ddot{\theta}_t \cos\theta_t}{\mc + \mpole}.
+\]
+
+% ---
+\subsection{Euler discretisation}
+% ---
+
+We advance the system by explicit Euler updates:
+\[
+\dot{x}_{t+1} = \dot{x}_t + \ddot{x}_t \dt,
+\qquad
+\dot{\theta}_{t+1} = \dot{\theta}_t + \ddot{\theta}_t \dt,
+\]
+\[
+x_{t+1} = x_t + \dot{x}_{t+1}\dt,
+\qquad
+\theta_{t+1} = \theta_t + \dot{\theta}_{t+1}\dt.
+\]
+
+\begin{proposition}
+These updates define a deterministic discrete-time transition map
+\[
+s_{t+1} = f(s_t,a_t).
+\]
+Therefore, if the full four-dimensional state is observed, the environment is Markov.
+\end{proposition}
+
+\begin{proof}
+Each component of \(s_{t+1}\) is an explicit function of \(s_t\) and \(a_t\) only, via the acceleration formulas and Euler integration. Hence the next state depends on no earlier history once \((s_t,a_t)\) is known.
+\end{proof}
+
+% ===
+\section{Reward and termination}
+% ===
+
+Termination occurs when the cart or pole leaves the allowed range:
+\[
+|x_t| > x_{\max}
+\quad \text{or} \quad
+|\theta_t| > \theta_{\max}.
+\]
+
+If termination occurs, the reward is set to a clipped minimum value.
+
+Otherwise, the shaped reward has the form
+\[
+r_t
+=
+1
+-
+0.7 \frac{|\theta_t|}{\theta_{\max}}
+-
+0.3 \min\!\left(\frac{|\dot{\theta}_t|}{\dot{\theta}_{\max}},\,1\right)
+-
+0.1 |\dot{\theta}_t|,
+\]
+followed by extra multiplicative penalties near the angular threshold and then final clipping.
+
+\begin{proposition}
+The implemented one-step reward is bounded.
+\end{proposition}
+
+\begin{proof}
+The code performs explicit clipping
+\[
+r_t \in [r_{\min}, r_{\max}],
+\]
+with finite constants \(r_{\min}\) and \(r_{\max}\). Therefore the reward is bounded by construction.
+\end{proof}
+
+% ===
+\section{CartPole network}
+% ===
+
+For the abstract theory above, one can write the network input as \(o_t\). This keeps the Bellman equations clean.
+
+For this project, we distinguish between the full environment state \(s_t\) and the two-dimensional network input.
+
+\begin{definition}[Observation map seen by the network]
+Let
+\[
+o_t = \phi(s_t) \in \R^2
+\]
+denote the vector supplied to the Q-network.
+\end{definition}
+
+% ---
+\subsection*{Acting-time map}
+% ---
+
+When the agent chooses an action, it extracts
+\[
+(state[2], state[3]) = (\dot{x}_t, \dot{\theta}_t),
+\]
+and normalises by
+\[
+\left(
+\frac{\dot{x}_t}{\theta_{\max}},
+\frac{\dot{\theta}_t}{\dot{\theta}_{\max}}
+\right).
+\]
+
+So the first coordinate sent to the network is the cart velocity, but it is scaled by the angular threshold \(\theta_{\max}\).
+
+% ---
+\subsection*{Training-time map}
+% ---
+
+During training, the trainer normalises the last two entries of the stored state and then applies \(\tanh\):
+\[
+\phi_{\text{train}}(s_t)
+=
+\tanh
+\begin{bmatrix}
+\dot{x}_t / \theta_{\max} \\
+\dot{\theta}_t / \dot{\theta}_{\max}
+\end{bmatrix}.
+\]
+
+% ---
+\subsection*{Diagnostic map}
+% ---
+
+The diagnostic Q-grid is evaluated over
+\[
+(\theta,\dot{\theta})
+\]
+with linear normalisation
+\[
+\phi_{\text{diag}}(\theta,\dot{\theta})
+=
+\begin{bmatrix}
+\theta / \theta_{\max} \\
+\dot{\theta} / \dot{\theta}_{\max}
+\end{bmatrix}.
+\]
+
+\begin{remark}
+This means there are three distinct input conventions in play:
+\begin{enumerate}[label=\arabic*.]
+    \item action-time input,
+    \item training-time input,
+    \item diagnostic-time input.
+\end{enumerate}
+So one must be careful not to describe the project as if it were a clean two-state \((\theta,\dot{\theta})\) learner from end to end.
+\end{remark}
+
+\begin{remark}
+Because the full physical process is Markov in \(s_t \in \R^4\) but the network only receives a two-dimensional projection \(o_t\), the learning problem is better viewed as control under reduced observation. In general, \(o_t\) alone need not be Markov.
+\end{remark}
+
+% ===
+\section{Double DQN target}
+% ===
+
+To match the implementation, let the stored transition be
+\[
+(o_i, a_i, r_i, o_i', d_i),
+\]
+where \(a_i \in \{0,1\}\) indexes the two output neurons.
+
+The online network outputs
+\[
+Q_\theta(o_i) =
+\begin{bmatrix}
+Q_\theta(o_i,0) & Q_\theta(o_i,1)
+\end{bmatrix},
+\]
+and the selected action-value is obtained by gathering the chosen component:
+\[
+Q_\theta(o_i,a_i).
+\]
+
+The next action is chosen by the online network:
+\[
+a_i^\ast
+=
+\argmax_{a' \in \{0,1\}} Q_\theta(o_i',a').
+\]
+The target network then evaluates that chosen action:
+\[
+Q_{\theta^-}(o_i', a_i^\ast).
+\]
+
+Hence the implemented target is
+\[
+y_i
+=
+r_i
++
+\gamma (1-d_i)
+Q_{\theta^-}(o_i', a_i^\ast).
+\]
+
+This is exactly the Double DQN rule.
+
+\end{document}

@@ -1,0 +1,51 @@
+% notebooks/preamble.tex
+
+% --- Page/layout ---
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage{microtype}
+
+% --- Maths ---
+\usepackage{amsmath,amssymb,amsthm,mathtools,bm}
+\usepackage{physics}
+
+% --- Figures / lists ---
+\usepackage{graphicx}
+\usepackage{enumitem}
+\usepackage{titlesec}
+
+% --- Links ---
+\usepackage[hidelinks]{hyperref}
+
+% --- Paragraph formatting ---
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+
+% --- Theorem environments ---
+\theoremstyle{plain}
+\newtheorem{proposition}{Proposition}[section]
+\newtheorem{theorem}[proposition]{Theorem}
+\newtheorem{lemma}[proposition]{Lemma}
+\newtheorem{corollary}[proposition]{Corollary}
+
+\theoremstyle{definition}
+\newtheorem{definition}[proposition]{Definition}
+\newtheorem{assumption}[proposition]{Assumption}
+
+\theoremstyle{remark}
+\newtheorem{remark}[proposition]{Remark}
+
+% --- Notation helpers ---
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Prob}{\mathbb{P}}
+\newcommand{\I}{\mathcal{I}}
+\newcommand{\T}{\mathsf{T}}
+\newcommand{\ddqn}{\mathrm{DDQN}}
+\newcommand{\dqn}{\mathrm{DQN}}
+\newcommand{\mc}{m_c}
+\newcommand{\mpole}{m_p}
+\newcommand{\dt}{\Delta t}
+
+\DeclareMathOperator*{\argmax}{arg\,max}
+
+\author{Sami Osborn}
