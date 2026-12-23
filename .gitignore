@@ -1,1 +1,21 @@
 .DS_Store
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+
+# Generated checkpoints, logs, metrics and videos
+outputs/
+*.pth
+*.safetensors
+*.mp4
+*.webm
+
+# LaTeX build artefacts
+notes/*.aux
+notes/*.fdb_latexmk
+notes/*.fls
+notes/*.log
+notes/*.out
+notes/*.pdf
+notes/*.synctex.gz

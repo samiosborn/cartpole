@@ -1,4 +1,4 @@
-% notebooks/01_double_dqn.tex
+% notes/01_double_dqn.tex
 \documentclass[11pt,a4paper]{article}
 
 \input{preamble.tex}
@@ -455,7 +455,7 @@ subtract \(\theta\) from both sides:
 \end{proof}
 
 \begin{remark}
-We currently use both mechanisms, but you may use hard copying rather than Polyak averaging.
+The code uses hard updates.
 \end{remark}
 
 % ===
@@ -478,7 +478,7 @@ Then the training step uses a sampled minibatch
 The theoretical purpose is to reduce temporal correlation and improve reuse of data.
 
 \begin{remark}
-We also include an action-balancing heuristic. This is a practical sampling modification rather than a standard part of the classical DQN theorem.
+When one action exceeds a set share of the buffer, we sample half of each minibatch from each action. This is a practical sampling modification rather than a standard part of the classical DQN theorem.
 \end{remark}
 
 % ===
@@ -495,11 +495,17 @@ a_t
 \end{cases}
 \]
 
-A common decay rule is
+During a warmup of \(W\) environment steps, \(\epsilon_t = 1\) and no learning takes place. Afterwards \(\epsilon\) decays linearly over \(D\) steps, from \(\epsilon_{\text{start}}\) to \(\epsilon_{\text{end}}\):
 \[
-\epsilon_{t+1} = \epsilon_t \eta,
+\epsilon_t
+=
+\epsilon_{\text{start}}
++
+\min\!\left(\frac{t-W}{D},\,1\right)
+(\epsilon_{\text{end}} - \epsilon_{\text{start}}),
+\qquad t \ge W.
 \]
-until a minimum value is reached.
+Because the schedule counts steps rather than episodes, it does not depend on how long the agent survives.
 
 % ===
 \section{CartPole model}
@@ -510,8 +516,8 @@ The environment state is
 s_t =
 \begin{bmatrix}
 x_t \\
-\theta_t \\
 \dot{x}_t \\
+\theta_t \\
 \dot{\theta}_t
 \end{bmatrix}
 \in \R^4.
@@ -520,8 +526,8 @@ x_t \\
 Here:
 \begin{itemize}
     \item \(x_t\) is cart position,
-    \item \(\theta_t\) is pole angle,
     \item \(\dot{x}_t\) is cart velocity,
+    \item \(\theta_t\) is pole angle,
     \item \(\dot{\theta}_t\) is angular velocity.
 \end{itemize}
 
@@ -568,7 +574,7 @@ and
 \subsection{Euler discretisation}
 % ---
 
-We advance the system by explicit Euler updates:
+We advance the system by semi-implicit Euler updates, in which the positions use the new velocities:
 \[
 \dot{x}_{t+1} = \dot{x}_t + \ddot{x}_t \dt,
 \qquad
@@ -605,6 +611,8 @@ Termination occurs when the cart or pole leaves the allowed range:
 
 If termination occurs, the reward is set to a clipped minimum value.
 
+An episode may also be truncated by a time limit. This is not a physical failure, so \(d_t = 0\) and the target still bootstraps from the final state.
+
 Otherwise, the shaped reward has the form
 \[
 r_t
@@ -637,79 +645,41 @@ with finite constants \(r_{\min}\) and \(r_{\max}\). Therefore the reward is bou
 
 For the abstract theory above, one can write the network input as \(o_t\). This keeps the Bellman equations clean.
 
-For this project, we distinguish between the full environment state \(s_t\) and the two-dimensional network input.
+For this project, we distinguish between the full environment state \(s_t\) and the observation supplied to the network.
 
 \begin{definition}[Observation map seen by the network]
 Let
 \[
-o_t = \phi(s_t) \in \R^2
+o_t = \phi(s_t) \in \R^n
 \]
-denote the vector supplied to the Q-network.
+denote the vector supplied to the Q-network. Each observed variable is divided by a fixed scale.
 \end{definition}
 
-% ---
-\subsection*{Acting-time map}
-% ---
-
-When the agent chooses an action, it extracts
+The two-state agent observes
 \[
-(state[2], state[3]) = (\dot{x}_t, \dot{\theta}_t),
-\]
-and normalises by
-\[
-\left(
-\frac{\dot{x}_t}{\theta_{\max}},
-\frac{\dot{\theta}_t}{\dot{\theta}_{\max}}
-\right).
-\]
-
-So the first coordinate sent to the network is the cart velocity, but it is scaled by the angular threshold \(\theta_{\max}\).
-
-% ---
-\subsection*{Training-time map}
-% ---
-
-During training, the trainer normalises the last two entries of the stored state and then applies \(\tanh\):
-\[
-\phi_{\text{train}}(s_t)
+\phi_2(s_t)
 =
-\tanh
 \begin{bmatrix}
-\dot{x}_t / \theta_{\max} \\
+\theta_t / \theta_{\max} \\
+\dot{\theta}_t / \dot{\theta}_{\max}
+\end{bmatrix},
+\]
+and the four-state agent observes
+\[
+\phi_4(s_t)
+=
+\begin{bmatrix}
+x_t / x_{\max} \\
+\dot{x}_t / \dot{x}_{\max} \\
+\theta_t / \theta_{\max} \\
 \dot{\theta}_t / \dot{\theta}_{\max}
 \end{bmatrix}.
 \]
 
-% ---
-\subsection*{Diagnostic map}
-% ---
-
-The diagnostic Q-grid is evaluated over
-\[
-(\theta,\dot{\theta})
-\]
-with linear normalisation
-\[
-\phi_{\text{diag}}(\theta,\dot{\theta})
-=
-\begin{bmatrix}
-\theta / \theta_{\max} \\
-\dot{\theta} / \dot{\theta}_{\max}
-\end{bmatrix}.
-\]
+The same map is used for acting, training and diagnostics.
 
 \begin{remark}
-This means there are three distinct input conventions in play:
-\begin{enumerate}[label=\arabic*.]
-    \item action-time input,
-    \item training-time input,
-    \item diagnostic-time input.
-\end{enumerate}
-So one must be careful not to describe the project as if it were a clean two-state \((\theta,\dot{\theta})\) learner from end to end.
-\end{remark}
-
-\begin{remark}
-Because the full physical process is Markov in \(s_t \in \R^4\) but the network only receives a two-dimensional projection \(o_t\), the learning problem is better viewed as control under reduced observation. In general, \(o_t\) alone need not be Markov.
+The full physical process is Markov in \(s_t \in \R^4\), but \(\phi_2\) discards the cart's position and velocity. The two-state problem is therefore control under partial observation: its agent cannot tell that it is approaching the end of the track.
 \end{remark}
 
 % ===

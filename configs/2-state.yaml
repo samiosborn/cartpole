@@ -1,0 +1,37 @@
+name: 2-state
+observation: [theta, theta_dot]
+seed: 0
+device: cpu
+
+agent:
+  hidden_sizes: [256, 128]
+  gamma: 0.97
+  learning_rate: 0.0005
+  weight_decay: 0.00001
+  max_grad_norm: 1.0
+  target_clip: [-20.0, 100.0]
+  target_update_interval: 250  # Gradient updates between copies to the target network
+
+exploration:
+  warmup_steps: 1000  # Uniformly random actions, no learning
+  epsilon_start: 1.0
+  epsilon_end: 0.05
+  decay_steps: 100000  # Environment steps after warmup
+
+training:
+  total_steps: 300000
+  horizon_s: 7.5
+  batch_size: 128
+  replay_capacity: 50000
+  train_every: 2  # Environment steps per gradient update
+  balance_above: 0.7  # Balance batches by action when one exceeds this share of the buffer
+
+validation:  # Selects the best checkpoint
+  every_steps: 10000
+  episodes: 20
+  first_seed: 10000
+
+evaluation:  # Held out: never used for checkpoint selection
+  episodes: 100
+  first_seed: 20000
+  horizons_s: [7.5, 30.0]

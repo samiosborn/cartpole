@@ -1,8 +1,0 @@
-# LaTeX build artefacts
-notebooks/*.aux
-notebooks/*.fdb_latexmk
-notebooks/*.fls
-notebooks/*.log
-notebooks/*.out
-notebooks/*.pdf
-notebooks/*.synctex.gz
