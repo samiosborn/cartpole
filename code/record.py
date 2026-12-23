@@ -11,9 +11,9 @@ import numpy as np
 import pygame
 
 from agent import HUB_REPO, HUB_REVISION, Agent, find_checkpoint, load_config
-from environment import TIME_STEP, X_THRESHOLD, horizon_steps
+from environment import TIME_STEP, horizon_steps
 from evaluate import random_policy, run_episode
-from renderer import draw_panel
+from renderer import describe_ending, draw_panel
 
 FPS = 30
 SIZE = (1920, 1080)
@@ -54,9 +54,7 @@ class Panel(NamedTuple):
 
 def make_panel(name, policy, seed, max_steps):
     states, _, terminated = run_episode(policy, seed, max_steps)
-    left_track = abs(states[-1, 0]) > X_THRESHOLD
-    ending = ("Left the track" if left_track else "Pole fell") if terminated else ""
-    return Panel(*LABELS[name], states, ending)
+    return Panel(*LABELS[name], states, describe_ending(states[-1], terminated))
 
 
 def clip_length(panels, longest):

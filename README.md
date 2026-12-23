@@ -47,10 +47,19 @@ and runs on a CPU.
 ```
 python code/evaluate.py --config configs/2-state.yaml --pretrained
 python code/evaluate.py --config configs/4-state.yaml --pretrained
-python code/evaluate.py --config configs/4-state.yaml --pretrained --render
 ```
 
-`--render` opens a window. To balance the pole yourself, run `python code/human_player.py`.
+Watch them in a window, in real time. Side-by-side agents always start from the same state:
+
+```
+python code/play.py --compare
+python code/play.py --config configs/2-state.yaml
+python code/play.py --config configs/4-state.yaml --seed 50005
+```
+
+Press P to pause, R to restart with a new seed and Q to quit. Episodes last 30 s unless you pass
+`--duration`. `play.py` uses the published weights unless you pass `--checkpoint`. To balance the
+pole yourself, run `python code/human_player.py`.
 
 ## Record videos
 

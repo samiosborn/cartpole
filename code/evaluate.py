@@ -74,7 +74,6 @@ def main():
     parser.add_argument("--seed", type=int, help="first seed of the evaluation panel")
     parser.add_argument("--device")
     parser.add_argument("--output-dir", help="default: outputs/<name> or outputs/pretrained/<name>")
-    parser.add_argument("--render", action="store_true", help="watch one episode instead")
     args = parser.parse_args()
 
     config = load_config(args.config)
@@ -86,12 +85,6 @@ def main():
     agent = Agent(config, args.device or config["device"])
     agent.load_weights(checkpoint)
     first_seed = settings["first_seed"] if args.seed is None else args.seed
-
-    if args.render:
-        from renderer import play
-
-        play(agent.policy, config["name"], first_seed)
-        return
 
     seeds = seed_panel(first_seed, settings["episodes"])
     summary = {

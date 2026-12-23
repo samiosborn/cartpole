@@ -12,4 +12,4 @@ def keyboard_policy(state):
 
 
 if __name__ == "__main__":
-    play(keyboard_policy, "Human")
+    play([("Human", keyboard_policy)])
