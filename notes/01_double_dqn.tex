@@ -609,23 +609,43 @@ Termination occurs when the cart or pole leaves the allowed range:
 |\theta_t| > \theta_{\max}.
 \]
 
-If termination occurs, the reward is set to a clipped minimum value.
+If termination occurs, the reward is \(r_{\min} = -5\).
 
 An episode may also be truncated by a time limit. This is not a physical failure, so \(d_t = 0\) and the target still bootstraps from the final state.
 
-Otherwise, the shaped reward has the form
+Otherwise, the reward is computed from the state reached after the push. Writing \(\theta\) and \(\dot{\theta}\) for that state, let
 \[
-r_t
+u
 =
 1
 -
-0.7 \frac{|\theta_t|}{\theta_{\max}}
+0.7 \frac{|\theta|}{\theta_{\max}}
 -
-0.3 \min\!\left(\frac{|\dot{\theta}_t|}{\dot{\theta}_{\max}},\,1\right)
--
-0.1 |\dot{\theta}_t|,
+0.3 \min\!\left(\frac{|\dot{\theta}|}{\dot{\theta}_{\max}},\,1\right).
 \]
-followed by extra multiplicative penalties near the angular threshold and then final clipping.
+The shaped reward is
+\[
+r_t
+=
+\operatorname{clip}\!\left(
+k(\theta)\, u - 0.1 |\dot{\theta}|,\;
+r_{\min},\;
+r_{\max}
+\right),
+\qquad
+r_{\max} = 1,
+\]
+where the factor \(k\) reduces the reward sharply when the pole is close to falling:
+\[
+k(\theta)
+=
+\begin{cases}
+1, & |\theta| \le 0.5\,\theta_{\max}, \\
+0.5, & 0.5\,\theta_{\max} < |\theta| \le 0.75\,\theta_{\max}, \\
+0.2, & |\theta| > 0.75\,\theta_{\max}.
+\end{cases}
+\]
+The factor scales only \(u\); the final angular-velocity penalty is subtracted afterwards.
 
 \begin{proposition}
 The implemented one-step reward is bounded.
@@ -731,7 +751,7 @@ The target network then evaluates that chosen action:
 Q_{\theta^-}(o_i', a_i^\ast).
 \]
 
-Hence the implemented target is
+Hence the implemented target, before clipping, is
 \[
 y_i
 =
