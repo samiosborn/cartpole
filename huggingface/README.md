@@ -97,7 +97,8 @@ is why the results above come from a new set of starts.
 | `2-state` | 2 | 240,000 |
 | `4-state` | 2 | 100,000 |
 
-`config.yaml` holds the full training configuration and the source commit.
+`config.yaml` holds the configuration as trained and the source commit. Its `evaluation` section lists
+an earlier set of starts; the final set, seeds 40000 to 40099, is recorded in `metrics.json`.
 
 ## Usage
 
