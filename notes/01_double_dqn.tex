@@ -682,6 +682,22 @@ The same map is used for acting, training and diagnostics.
 The full physical process is Markov in \(s_t \in \R^4\), but \(\phi_2\) discards the cart's position and velocity. The two-state problem is therefore control under partial observation: its agent cannot tell that it is approaching the end of the track.
 \end{remark}
 
+% ---
+\subsection*{What the two-state agent cannot correct}
+% ---
+
+\begin{proposition}
+Consider two episodes with the same initial pole state \((\theta_0,\dot{\theta}_0)\) and the same action sequence, but initial cart states \((x_0,\dot{x}_0)\) and \((x_0+\delta,\dot{x}_0+\nu)\). Until either episode terminates, their pole states are equal at every step, their cart velocities differ by exactly \(\nu\), and their cart positions differ by \(\delta + \nu t\,\dt\) after \(t\) steps.
+\end{proposition}
+
+\begin{proof}
+The accelerations \(\ddot{x}_t\) and \(\ddot{\theta}_t\) are functions of \((\theta_t,\dot{\theta}_t,F_t)\) only. The pole states start equal and receive equal accelerations, so they remain equal by induction. The cart accelerations are then also equal, so each update adds the same amount to both cart velocities and preserves their difference \(\nu\). Each position update adds \(\nu\,\dt\) to the difference in position.
+\end{proof}
+
+\begin{remark}
+The cart velocity itself is not constant: every push changes it. Only the difference between the two episodes is preserved. The two-state policy chooses actions from the pole state alone, so two such episodes always receive the same actions, whatever its parameters. It can therefore neither detect nor remove \(\nu\).
+\end{remark}
+
 % ===
 \section{Double DQN target}
 % ===
