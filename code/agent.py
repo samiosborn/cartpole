@@ -17,7 +17,7 @@ from model import QNetwork
 from observations import STATE_NAMES, observe
 
 HUB_REPO = "samiosborn/cartpole-ddqn"
-HUB_REVISION = "main"
+HUB_REVISION = "a05bb33af8f6ce616430d2c3008b8ed55f2037fe"  # Pinned, so results are reproducible
 
 
 def find_checkpoint(name, checkpoint=None, pretrained=False):
