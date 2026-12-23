@@ -29,12 +29,17 @@ def git_commit():
 def validate(agent, step):
     settings = agent.config["validation"]
     seeds = seed_panel(settings["first_seed"], settings["episodes"])
-    max_steps = horizon_steps(agent.config["training"]["horizon_s"])
-    summary = summarise(evaluate_policy(agent.policy, seeds, max_steps))
+    rows = evaluate_policy(agent.policy, seeds, horizon_steps(settings["horizon_s"]))
+    summary = summarise(rows)
+    training_horizon = agent.config["training"]["horizon_s"]
     q_difference = agent.q_difference_grid()
     return {
         "step": step,
         **{key: value["mean"] for key, value in summary.items() if key != "episodes"},
+        # Greedy rollouts are deterministic, so a shorter horizon is a prefix of a longer one
+        "success_at_training_horizon": float(
+            np.mean([row["success"] or row["survival_s"] > training_horizon for row in rows])
+        ),
         "q_difference_min": float(q_difference.min()),
         "q_difference_max": float(q_difference.max()),
         "q_difference_mean": float(q_difference.mean()),
@@ -103,14 +108,15 @@ def train(config, output_dir, checkpoint=None):
             row["loss"] = float(np.mean(losses)) if losses else float("nan")
             losses.clear()
             validations.append(row)
-            # Prefer surviving more often, then a higher return
-            score = (row["success"], row["return"])
+            # Prefer surviving for longer, then a higher return
+            score = (row["survival_s"], row["return"])
             if score > best:
                 best, best_step = score, step
                 agent.save(output_dir / "best.safetensors", step)
             print(
                 f"step {step:>7} | epsilon {epsilon:.2f} | loss {row['loss']:.4f}"
-                f" | validation return {row['return']:7.1f} | success {row['success']:4.0%}",
+                f" | validation survival {row['survival_s']:5.2f} s"
+                f" | success {row['success']:4.0%} | rms x {row['rms_displacement_m']:.2f} m",
                 flush=True,
             )
 
@@ -126,7 +132,7 @@ def train(config, output_dir, checkpoint=None):
         "device": str(agent.device),
         "wall_clock_s": time.perf_counter() - start,  # Includes periodic validation
         "best_step": best_step,
-        "best_validation": {"success": best[0], "return": best[1]},
+        "best_validation": {"survival_s": best[0], "return": best[1]},
     }
     (output_dir / "training.json").write_text(json.dumps(summary, indent=2))
     return summary
@@ -137,6 +143,7 @@ def main():
     parser.add_argument("--config", required=True)
     parser.add_argument("--seed", type=int)
     parser.add_argument("--device")
+    parser.add_argument("--gamma", type=float, help="override the discount factor")
     parser.add_argument("--steps", type=int, help="override the number of environment steps")
     parser.add_argument("--checkpoint", help="start from these weights instead of from scratch")
     parser.add_argument("--output-dir", help="default: outputs/<name>")
@@ -148,6 +155,8 @@ def main():
         config["seed"] = args.seed
     if args.device:
         config["device"] = args.device
+    if args.gamma is not None:
+        config["agent"]["gamma"] = args.gamma
     if args.steps:
         config["training"]["total_steps"] = args.steps
 

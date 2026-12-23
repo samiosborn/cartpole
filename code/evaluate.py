@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from agent import Agent, load_config
-from environment import ACTIONS, TIME_STEP, Environment, horizon_steps
+from environment import ACTIONS, TIME_STEP, X_THRESHOLD, Environment, horizon_steps
 
 
 def run_episode(policy, seed, max_steps):
@@ -37,6 +37,8 @@ def evaluate_policy(policy, seeds, max_steps):
             "return": total_reward,
             "survival_s": (len(states) - 1) * TIME_STEP,
             "success": int(not terminated),
+            "left_track": int(abs(x[-1]) > X_THRESHOLD),
+            "pole_fell": int(terminated and abs(x[-1]) <= X_THRESHOLD),
             "mean_abs_angle_deg": float(np.degrees(np.abs(theta).mean())),
             "rms_displacement_m": float(np.sqrt((x**2).mean())),
             "max_displacement_m": float(np.abs(x).max()),
@@ -91,6 +93,9 @@ def main():
 
     seeds = seed_panel(first_seed, settings["episodes"])
     summary = {"checkpoint": str(checkpoint), "seeds": [seeds[0], seeds[-1]], "results": []}
+    training_log = checkpoint.parent / "training.json"
+    if training_log.exists():
+        summary["training"] = json.loads(training_log.read_text())
     all_rows = []
     for seconds in settings["horizons_s"]:
         for name, policy in ((config["name"], agent.policy), ("random", random_policy(first_seed))):
@@ -102,6 +107,7 @@ def main():
                 f"{name:>8} {seconds:5.1f} s | return {result['return']['mean']:8.1f}"
                 f" | survival {result['survival_s']['mean']:5.2f} s"
                 f" | success {result['success']['mean']:4.0%}"
+                f" (left track {result['left_track']['mean']:.0%})"
                 f" | |angle| {result['mean_abs_angle_deg']['mean']:5.2f} deg"
                 f" | rms x {result['rms_displacement_m']['mean']:.2f} m"
                 f" | max x {result['max_displacement_m']['mean']:.2f} m"

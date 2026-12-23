@@ -47,8 +47,8 @@ Training and recording need no display. `evaluate.py --render` and `human_player
 - **Time limit:** reaching it is not a failure, so the learning target still bootstraps.
 - **Reward:** close to 1 when the pole is upright and still, and -5 on failure. It does not
   depend on the cart's position.
-- **Checkpoint selection:** the best success rate on separate validation seeds, then the best
-  return. The evaluation seeds are never used for selection.
+- **Checkpoint selection:** the longest mean survival over 30 s on separate validation seeds, then
+  the best return. The evaluation seeds are never used for selection.
 
 The theory is in [notes/01_double_dqn.tex](notes/01_double_dqn.tex).
 

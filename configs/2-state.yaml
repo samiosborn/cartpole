@@ -27,11 +27,12 @@ training:
   balance_above: 0.7  # Balance batches by action when one exceeds this share of the buffer
 
 validation:  # Selects the best checkpoint
+  horizon_s: 30.0  # Longer than training, so that slow cart drift is visible
   every_steps: 10000
   episodes: 20
   first_seed: 10000
 
 evaluation:  # Held out: never used for checkpoint selection
   episodes: 100
-  first_seed: 20000
+  first_seed: 30000
   horizons_s: [7.5, 30.0]

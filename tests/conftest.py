@@ -18,5 +18,5 @@ def tiny_config(config):
     config["agent"]["hidden_sizes"] = [16, 8]
     config["exploration"].update(warmup_steps=200, decay_steps=500)
     config["training"].update(total_steps=1200, batch_size=32, replay_capacity=500, horizon_s=1.0)
-    config["validation"].update(every_steps=600, episodes=2)
+    config["validation"].update(every_steps=600, episodes=2, horizon_s=2.0)
     return config

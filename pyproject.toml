@@ -3,9 +3,11 @@ name = "cartpole-ddqn"
 version = "0.1.0"
 description = "Double DQN for a custom CartPole simulator, with two-state and four-state observations"
 readme = "README.md"
+license = "MIT"
 requires-python = ">=3.11"
 dependencies = [
     "imageio-ffmpeg>=0.5",
+    "matplotlib>=3.8",
     "numpy>=1.26",
     "pygame>=2.5",
     "pyyaml>=6.0",
