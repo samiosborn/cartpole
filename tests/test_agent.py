@@ -3,7 +3,7 @@ import pytest
 import torch
 from conftest import CONFIG_DIR
 
-from agent import Agent, double_dqn_targets, epsilon_at, load_config
+from agent import Agent, double_dqn_targets, epsilon_at, find_checkpoint, load_config
 from analyse import rollout_from
 from evaluate import evaluate_policy
 
@@ -88,3 +88,16 @@ def test_two_state_policy_never_corrects_initial_cart_velocity():
     moving = rollout_from(agent.policy, start + [0, 0.05, 0, 0], max_steps=60)
     np.testing.assert_allclose(moving[:, 1] - still[:, 1], 0.05)
     np.testing.assert_allclose(moving[:, 2:], still[:, 2:])
+
+
+def test_checkpoint_lookup(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit, match="--pretrained"):
+        find_checkpoint("2-state")
+
+    requested = []
+    monkeypatch.setattr(
+        "agent.hf_hub_download", lambda *args, **kwargs: requested.append(args) or "cached"
+    )
+    assert str(find_checkpoint("4-state", pretrained=True)) == "cached"
+    assert requested == [("samiosborn/cartpole-ddqn", "4-state/model.safetensors")]

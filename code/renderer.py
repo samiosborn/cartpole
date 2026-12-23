@@ -12,15 +12,19 @@ POLE_WIDTH = 0.1
 VIEW_WIDTH = 2 * X_THRESHOLD + 2 * CART_WIDTH  # Metres of track visible across a panel
 
 BACKGROUND = (250, 250, 248)
-TRACK = (205, 205, 200)
+TRACK = (190, 190, 185)
+BOUNDARY = (120, 122, 126)
 CART = (38, 42, 48)
 POLE = (214, 93, 58)
 TEXT = (38, 42, 48)
 MUTED_TEXT = (125, 128, 132)
 
 
-def draw_panel(surface, state, title, elapsed):
-    """Draw one cart-pole filling `surface`, which needs no display to exist."""
+def draw_panel(surface, state, title, elapsed, subtitle="", ending=""):
+    """Draw one cart-pole filling `surface`, which needs no display to exist.
+
+    `ending` says how a finished episode ended, and is shown beside its final time.
+    """
     pygame.font.init()
     width, height = surface.get_size()
     scale = width / VIEW_WIDTH
@@ -38,10 +42,9 @@ def draw_panel(surface, state, title, elapsed):
     left, right = (round(width / 2 + side * X_THRESHOLD * scale) for side in (-1, 1))
     pygame.draw.line(surface, TRACK, (left, cart.centery), (right, cart.centery), thickness)
     for end in (left, right):
-        tick = round(0.08 * scale)
-        pygame.draw.line(
-            surface, TRACK, (end, cart.centery - tick), (end, cart.centery + tick), thickness
-        )
+        post = pygame.Rect(0, 0, round(0.03 * scale), round(0.4 * scale))
+        post.center = (end, cart.centery)
+        pygame.draw.rect(surface, BOUNDARY, post, border_radius=post.width // 2)
 
     pygame.draw.rect(surface, CART, cart, border_radius=round(0.05 * scale))
     along = pygame.Vector2(math.sin(theta), -math.cos(theta))
@@ -53,7 +56,10 @@ def draw_panel(surface, state, title, elapsed):
 
     size = round(height * 0.042)
     draw_text(surface, title, size, TEXT, height * 0.08)
-    draw_text(surface, f"{elapsed:.1f} s", size, MUTED_TEXT, height * 0.135)
+    if subtitle:
+        draw_text(surface, subtitle, size * 0.7, MUTED_TEXT, height * 0.125)
+    clock = f"{ending} at {elapsed:.1f} s" if ending else f"{elapsed:.1f} s"
+    draw_text(surface, clock, size, TEXT if ending else MUTED_TEXT, height * 0.175)
 
 
 def draw_text(surface, text, size, colour, y):

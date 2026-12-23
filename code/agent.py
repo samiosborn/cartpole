@@ -2,17 +2,33 @@
 
 import copy
 import json
+from pathlib import Path
 
 import numpy as np
 import torch
 import torch.nn.functional as F
 import yaml
+from huggingface_hub import hf_hub_download
 from safetensors import safe_open
 from safetensors.torch import save_file
 
 from environment import ACTIONS, THETA_DOT_SCALE, THETA_THRESHOLD
 from model import QNetwork
 from observations import STATE_NAMES, observe
+
+HUB_REPO = "samiosborn/cartpole-ddqn"
+HUB_REVISION = "main"
+
+
+def find_checkpoint(name, checkpoint=None, pretrained=False):
+    """An explicit checkpoint, the published weights, or this machine's own trained agent."""
+    if pretrained:
+        # Cached locally, so only the first call downloads
+        return Path(hf_hub_download(HUB_REPO, f"{name}/model.safetensors", revision=HUB_REVISION))
+    path = Path(checkpoint or f"outputs/{name}/best.safetensors")
+    if not path.exists():
+        raise SystemExit(f"{path} not found; train first, or pass --checkpoint or --pretrained")
+    return path
 
 
 def load_config(path):

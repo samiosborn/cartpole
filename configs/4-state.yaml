@@ -34,5 +34,5 @@ validation:  # Selects the best checkpoint
 
 evaluation:  # Held out: never used for checkpoint selection
   episodes: 100
-  first_seed: 30000
+  first_seed: 40000
   horizons_s: [7.5, 30.0]

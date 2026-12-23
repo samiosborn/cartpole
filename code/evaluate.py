@@ -2,12 +2,13 @@
 
 import argparse
 import csv
+import hashlib
 import json
 from pathlib import Path
 
 import numpy as np
 
-from agent import Agent, load_config
+from agent import Agent, find_checkpoint, load_config
 from environment import ACTIONS, TIME_STEP, X_THRESHOLD, Environment, horizon_steps
 
 
@@ -67,19 +68,20 @@ def random_policy(seed):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True)
-    parser.add_argument("--checkpoint", help="default: outputs/<name>/best.safetensors")
+    weights = parser.add_mutually_exclusive_group()
+    weights.add_argument("--checkpoint", help="default: outputs/<name>/best.safetensors")
+    weights.add_argument("--pretrained", action="store_true", help="use the published weights")
     parser.add_argument("--seed", type=int, help="first seed of the evaluation panel")
     parser.add_argument("--device")
-    parser.add_argument("--output-dir", help="default: outputs/<name>")
+    parser.add_argument("--output-dir", help="default: outputs/<name> or outputs/pretrained/<name>")
     parser.add_argument("--render", action="store_true", help="watch one episode instead")
     args = parser.parse_args()
 
     config = load_config(args.config)
     settings = config["evaluation"]
-    output_dir = Path(args.output_dir or Path("outputs") / config["name"])
-    checkpoint = Path(args.checkpoint or Path("outputs") / config["name"] / "best.safetensors")
-    if not checkpoint.exists():
-        parser.error(f"{checkpoint} not found; train first or pass --checkpoint")
+    default_dir = Path("outputs/pretrained" if args.pretrained else "outputs") / config["name"]
+    output_dir = Path(args.output_dir or default_dir)
+    checkpoint = find_checkpoint(config["name"], args.checkpoint, args.pretrained)
 
     agent = Agent(config, args.device or config["device"])
     agent.load_weights(checkpoint)
@@ -92,7 +94,12 @@ def main():
         return
 
     seeds = seed_panel(first_seed, settings["episodes"])
-    summary = {"checkpoint": str(checkpoint), "seeds": [seeds[0], seeds[-1]], "results": []}
+    summary = {
+        "checkpoint": str(checkpoint),
+        "sha256": hashlib.sha256(checkpoint.read_bytes()).hexdigest(),
+        "seeds": [seeds[0], seeds[-1]],
+        "results": [],
+    }
     training_log = checkpoint.parent / "training.json"
     if training_log.exists():
         summary["training"] = json.loads(training_log.read_text())
