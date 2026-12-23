@@ -32,9 +32,11 @@ The theory, including a short proof about the cart velocity, is in
 
 ## Setup
 
-Requires [uv](https://docs.astral.sh/uv/). Run all commands from the repository root.
+Requires [uv](https://docs.astral.sh/uv/). Run all later commands from the repository root.
 
 ```
+git clone https://github.com/samiosborn/cartpole.git
+cd cartpole
 uv sync
 source .venv/bin/activate
 ```
@@ -54,12 +56,19 @@ Watch them in a window, in real time. Side-by-side agents always start from the 
 ```
 python code/play.py --compare
 python code/play.py --config configs/2-state.yaml
-python code/play.py --config configs/4-state.yaml --seed 50005
+python code/play.py --config configs/4-state.yaml
 ```
 
-Press P to pause, R to restart with a new seed and Q to quit. Episodes last 30 s unless you pass
-`--duration`. `play.py` uses the published weights unless you pass `--checkpoint`. To balance the
-pole yourself, run `python code/human_player.py`.
+| Key | Action |
+| --- | --- |
+| P | pause or resume |
+| R | restart with the next seed |
+| Q | quit |
+
+`--seed` picks the starting state, and `--duration` changes the 30 s limit. With `--seed 50005`, the
+two-state agent drifts off the track after 27 s. `play.py` uses the published weights unless you
+pass `--checkpoint`. To balance the pole yourself with the arrow keys, run
+`python code/human_player.py`.
 
 ## Record videos
 

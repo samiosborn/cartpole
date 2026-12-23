@@ -23,7 +23,7 @@ Both learn to balance the pole. The two-state agent cannot see the cart, so it o
 end of the track with the pole still upright. The four-state agent reverses direction before it
 gets there.
 
-Code: [github.com/samiosborn/Reinforcement-Learning](https://github.com/samiosborn/Reinforcement-Learning)
+Code: [github.com/samiosborn/cartpole](https://github.com/samiosborn/cartpole)
 
 ## Results
 
@@ -103,7 +103,7 @@ an earlier set of starts; the final set, seeds 40000 to 40099, is recorded in `m
 ## Usage
 
 ```
-git clone -b feature/cartpole-refactor https://github.com/samiosborn/Reinforcement-Learning.git cartpole
+git clone https://github.com/samiosborn/cartpole.git
 cd cartpole
 uv sync
 source .venv/bin/activate
