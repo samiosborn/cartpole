@@ -9,7 +9,8 @@ from environment import POLE_LENGTH_HALF, TIME_STEP, X_THRESHOLD, Environment
 CART_WIDTH = 0.75
 CART_HEIGHT = 0.2
 POLE_WIDTH = 0.1
-VIEW_WIDTH = 2 * X_THRESHOLD + 2 * CART_WIDTH  # Metres of track visible across a panel
+VIEW_WIDTH = 2 * X_THRESHOLD + 2 * CART_WIDTH  # Least metres visible across a panel
+VIEW_HEIGHT = 3.7  # Least metres visible from top to bottom
 
 BACKGROUND = (250, 250, 248)
 TRACK = (190, 190, 185)
@@ -27,7 +28,7 @@ def draw_panel(surface, state, title, elapsed, subtitle="", ending=""):
     """
     pygame.font.init()
     width, height = surface.get_size()
-    scale = width / VIEW_WIDTH
+    scale = min(width / VIEW_WIDTH, height / VIEW_HEIGHT)
     x, theta = state[0], state[2]
     surface.fill(BACKGROUND)
 

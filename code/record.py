@@ -10,7 +10,7 @@ import imageio_ffmpeg
 import numpy as np
 import pygame
 
-from agent import Agent, find_checkpoint, load_config
+from agent import HUB_REPO, HUB_REVISION, Agent, find_checkpoint, load_config
 from environment import TIME_STEP, X_THRESHOLD, horizon_steps
 from evaluate import random_policy, run_episode
 from renderer import draw_panel
@@ -147,7 +147,8 @@ def main():
         agent.load_weights(path)
         policies.append((name, agent.policy))
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        checkpoints[name] = {"path": str(path), "sha256": digest}
+        source = f"{HUB_REPO}@{HUB_REVISION}" if args.pretrained else str(path)
+        checkpoints[name] = {"source": source, "sha256": digest}
 
     panels = [make_panel(name, policy, args.seed, horizon_steps(args.duration))
               for name, policy in policies]
