@@ -1,8 +1,10 @@
 import numpy as np
 import pytest
 import torch
+from conftest import CONFIG_DIR
 
-from agent import Agent, double_dqn_targets, epsilon_at
+from agent import Agent, double_dqn_targets, epsilon_at, load_config
+from analyse import rollout_from
 from evaluate import evaluate_policy
 
 
@@ -75,3 +77,14 @@ def test_checkpoint_rejects_a_different_observation_space(config, tmp_path):
     Agent(config).save(path)
     with pytest.raises(ValueError, match="observes"):
         Agent({**config, "observation": ["theta"]}).load_weights(path)
+
+
+def test_two_state_policy_never_corrects_initial_cart_velocity():
+    """Neither its input nor the pole's motion depends on the cart, so the offset persists."""
+    config = load_config(CONFIG_DIR / "2-state.yaml")
+    agent = Agent(config)
+    start = np.array([0.0, 0.0, 0.02, 0.0])
+    still = rollout_from(agent.policy, start, max_steps=60)
+    moving = rollout_from(agent.policy, start + [0, 0.05, 0, 0], max_steps=60)
+    np.testing.assert_allclose(moving[:, 1] - still[:, 1], 0.05)
+    np.testing.assert_allclose(moving[:, 2:], still[:, 2:])
