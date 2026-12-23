@@ -13,7 +13,7 @@ import numpy as np
 
 from agent import Agent
 from environment import INITIAL_STATE_RANGE, TIME_STEP, X_THRESHOLD, Environment, horizon_steps
-from evaluate import run_episode, write_csv
+from evaluate import evaluate_policy, run_episode, seed_panel, summarise, write_csv
 
 NAMES = ("2-state", "4-state")
 COLOURS = {"2-state": "#257de0", "4-state": "#f47230", "random": "#8a8a8a"}
@@ -49,8 +49,23 @@ def load_runs(root):
 
 
 def validation_score(run):
-    best = run["training"]["best_validation"]
-    return best["survival_s"], best["return"]
+    """Longest survival, then the most central cart. The return ignores the cart's position."""
+    best_step = str(run["training"]["best_step"])
+    best = next(row for row in run["validation"] if row["step"] == best_step)
+    return float(best["survival_s"]), -float(best["rms_displacement_m"])
+
+
+def choose(runs, gammas):
+    """One discount factor for both agents, then one run each, all from validation alone."""
+    def mean_survival(gamma):
+        return np.mean([validation_score(run)[0] for run in runs if run["gamma"] == gamma])
+
+    gamma = max(gammas, key=mean_survival)
+    return {
+        name: max((r for r in runs if (r["name"], r["gamma"]) == (name, gamma)),
+                  key=validation_score)
+        for name in NAMES
+    }
 
 
 def summary_rows(runs):
@@ -157,7 +172,7 @@ def plot_survival(runs, gammas, output_dir):
         axis.set_xlabel("Time (s)")
         axis.set_ylim(0, 103)
     axes[0, 0].set_ylabel("Episodes still running (%)")
-    axes[0, 0].legend(loc="lower left")
+    axes[0, 0].legend(loc="center left", bbox_to_anchor=(0.18, 0.4))
     figure.suptitle("Survival on 100 held-out starts (thin: each training seed, thick: mean)",
                     x=0.01, ha="left")
     save(figure, output_dir, "survival")
@@ -217,6 +232,30 @@ def plot_drift_probe(agents, output_dir, seconds=30):
     return result
 
 
+def long_validation(run, seconds=120):
+    """Four times the evaluation horizon, on the validation seeds."""
+    agent = Agent.load(run["path"] / "best.safetensors")
+    settings = agent.config["validation"]
+    seeds = seed_panel(settings["first_seed"], settings["episodes"])
+    summary = summarise(evaluate_policy(agent.policy, seeds, horizon_steps(seconds)))
+    return {key: value["mean"] for key, value in summary.items() if key != "episodes"}
+
+
+def fit_drift(agent, count=100, seconds=30):
+    """Least-squares fit of the final cart velocity to the initial state, without x."""
+    first = agent.config["validation"]["first_seed"]
+    runs = [run_episode(agent.policy, seed, horizon_steps(seconds))[0]
+            for seed in seed_panel(first, count)]
+    starts = np.array([np.append(states[0, 1:], 1.0) for states in runs])
+    velocity = np.array([(states[-1, 0] - states[-501, 0]) / (500 * TIME_STEP) for states in runs])
+    fit, *_ = np.linalg.lstsq(starts, velocity, rcond=None)
+    residual = velocity - starts @ fit
+    return {
+        **dict(zip(("x_dot", "theta", "theta_dot", "constant"), fit.tolist(), strict=True)),
+        "r_squared": float(1 - residual.var() / velocity.var()),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runs", required=True)
@@ -230,9 +269,7 @@ def main():
     gammas = sorted({run["gamma"] for run in runs})
     write_csv(output_dir / "summary.csv", summary_rows(runs))
 
-    # Chosen on validation only; the evaluation panel plays no part
-    chosen = {name: max((r for r in runs if r["name"] == name), key=validation_score)
-              for name in NAMES}
+    chosen = choose(runs, gammas)
     agents = {name: Agent.load(run["path"] / "best.safetensors") for name, run in chosen.items()}
     first_seed = chosen["2-state"]["metrics"]["seeds"][0]
 
@@ -243,6 +280,11 @@ def main():
         "chosen_by_validation": {
             name: {"path": str(run["path"]), **run["training"]} for name, run in chosen.items()
         },
+        "validation_120_s": {
+            str(run["path"]): long_validation(run)
+            for run in runs if run["gamma"] == chosen["4-state"]["gamma"]
+        },
+        "two_state_final_cart_velocity_fit": fit_drift(agents["2-state"]),
         "drift_probe": plot_drift_probe(agents, output_dir),
     }
     (output_dir / "report.json").write_text(json.dumps(report, indent=2))
